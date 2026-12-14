@@ -31,6 +31,7 @@ SUPA_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 
 
 def garmin_login() -> Garmin:
+    # Cached tokens first; otherwise log in once in this terminal and let the library save them.
     try:
         g = Garmin()
         g.login(str(TOKENS))
@@ -40,8 +41,7 @@ def garmin_login() -> Garmin:
         email = input("Garmin email: ").strip()
         password = getpass.getpass("Garmin password: ")
         g = Garmin(email, password, prompt_mfa=lambda: input("Garmin MFA code: ").strip())
-        g.login()
-        g.garth.dump(str(TOKENS))
+        g.login(str(TOKENS))  # passing the path makes the library cache tokens there
         return g
 
 
@@ -171,6 +171,10 @@ def main() -> None:
 
     try:
         recs = g.get_personal_record() or []
+        if isinstance(recs, dict):
+            recs = recs.get("personalRecords") or recs.get("records") or []
+        # typeIds 1-7 are running records; other sports reuse the same ids, so keep running only
+        recs = [r for r in recs if r.get("activityType") in (None, "running")]
         rec_rows = [{
             "type_id": r["typeId"],
             "value": r.get("value"),
