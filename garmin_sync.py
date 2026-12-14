@@ -27,7 +27,7 @@ from garminconnect import Garmin
 
 TOKENS = Path(os.environ.get("GARMIN_TOKENS", "~/.garmin_tokens")).expanduser()
 SUPA_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SUPA_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+SUPA_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip().strip("'\"")
 
 
 def garmin_login() -> Garmin:
@@ -50,10 +50,11 @@ def upsert(table: str, rows: list, conflict: str) -> None:
         return
     headers = {
         "apikey": SUPA_KEY,
-        "Authorization": f"Bearer {SUPA_KEY}",
         "Content-Type": "application/json",
         "Prefer": "resolution=merge-duplicates,return=minimal",
     }
+    if not SUPA_KEY.startswith("sb_"):  # legacy service_role keys are JWTs; new sb_secret_ keys are not
+        headers["Authorization"] = f"Bearer {SUPA_KEY}"
     for i in range(0, len(rows), 200):
         r = requests.post(f"{SUPA_URL}/rest/v1/{table}?on_conflict={conflict}",
                           json=rows[i:i + 200], headers=headers, timeout=60)
@@ -147,6 +148,8 @@ def main() -> None:
     args = ap.parse_args()
     if not SUPA_URL or not SUPA_KEY:
         sys.exit("Set SUPABASE_URL and SUPABASE_SERVICE_KEY first (see the top of this file).")
+    if SUPA_KEY.startswith("sb_publishable_") or "paste" in SUPA_KEY.lower():
+        sys.exit("SUPABASE_SERVICE_KEY must be the secret / service_role key, not the publishable key or the placeholder.")
 
     g = garmin_login()
 
