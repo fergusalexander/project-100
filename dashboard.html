@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Training Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  color-scheme: dark;
+  --bg: #0f0b0a; --bg2: rgba(255,255,255,0.07); --card: rgba(255,255,255,0.06);
+  --text: #f4efe9; --text2: rgba(244,239,233,0.62); --text3: rgba(244,239,233,0.38);
+  --border: rgba(255,255,255,0.10); --border2: rgba(255,255,255,0.18);
+  --acc: #f08a3c; --acc2: #f2b84b;
+  --loch: #7fb4e0; --loch-light: rgba(127,180,224,0.16);
+  --iron: #c9d3dd; --iron-light: rgba(201,211,221,0.14);
+  --moss: #8fcf84; --moss-light: rgba(143,207,132,0.16);
+  --gold: #f2b84b; --gold-light: rgba(242,184,75,0.16);
+  --teal: #3fd0a0; --red: #ff7a66;
+  --radius: 12px; --radius-lg: 22px;
+  --glass: blur(28px) saturate(140%);
+}
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--text); font-size: 14px; line-height: 1.5; min-height: 100vh;
+  background:
+    radial-gradient(120% 70% at 50% 118%, rgba(240,100,70,.60), transparent 62%),
+    radial-gradient(70% 50% at 100% 0%, rgba(120,80,200,.38), transparent 60%),
+    radial-gradient(60% 50% at 0% 8%, rgba(40,90,200,.30), transparent 60%),
+    var(--bg);
+  background-attachment: fixed; }
+/* fractal-glass ribbing from the reference frames */
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 2px, transparent 2px 16px);
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%); mask-image: linear-gradient(180deg, #000, transparent 85%); }
+.app { position: relative; z-index: 1; display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 22px; max-width: 1200px; margin: 0 auto; padding: 28px 20px 56px; }
+/* left icon rail */
+.rail { position: sticky; top: 28px; align-self: start; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.rail button, .rail a { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--border2); background: var(--card); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass);
+  color: var(--text); font-size: 18px; display: flex; align-items: center; justify-content: center; text-decoration: none; cursor: pointer; transition: all .2s; }
+.rail button:hover, .rail a:hover { border-color: var(--text2); }
+.rail button.on { width: 58px; height: 58px; background: #f4efe9; color: #1a0f08; border-color: transparent; box-shadow: 0 6px 24px rgba(240,138,60,.35); }
+.rail .sp { flex: 1; }
+main { min-width: 0; }
+header { margin-bottom: 22px; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--text3); }
+h1 { font-size: 30px; font-weight: 600; letter-spacing: -.02em; }
+.status { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); background: var(--bg2); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; margin-top: 10px; -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+.dot.ok { background: var(--teal); box-shadow: 0 0 8px var(--teal); } .dot.err { background: var(--red); }
+.status a { margin-left: 8px; color: var(--acc); text-decoration: none; }
+section.tab { display: none; } section.tab.on { display: block; }
+h2 { font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--text3); margin: 0 0 12px; }
+.card { background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.04)); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px 20px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 40px rgba(0,0,0,.28); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+/* bento layout from the wireframe: 3 tall + 2 wide + 1 big */
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)) minmax(320px, 1.7fr); gap: 14px; }
+.card.tall { grid-column: span 2; } .card.wide { grid-column: span 3; }
+.card.recov { grid-column: 1 / -1; }
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; margin-top: 4px; }
+.rec-v { font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; } .rec-l { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text3); margin-top: 2px; }
+.rec-d { font-size: 12px; margin-top: 2px; } .up { color: var(--teal); } .down { color: var(--red); } .flat { color: var(--text3); }
+.card.side { grid-column: 7; grid-row: 1 / span 2; display: flex; flex-direction: column; }
+.pb-top { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 14px; color: var(--text2); }
+.pb-ico { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.pb-val { font-size: 38px; font-weight: 600; letter-spacing: -.03em; line-height: 1.05; }
+.pb-val small { font-size: 15px; font-weight: 500; color: var(--text3); margin-left: 3px; }
+.pb-sub { font-size: 12px; color: var(--acc); margin-top: 6px; }
+.pb-rows { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+.pb-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--text2); padding: 3px 0; }
+.pb-row b { color: var(--text); font-weight: 600; }
+.badge { display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--gold-light); color: var(--gold); margin-left: 6px; vertical-align: 2px; }
+.empty { color: var(--text3); font-size: 13px; padding: 4px 0; }
+.block { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; padding: 12px; border-radius: 16px; border: 1px solid var(--border); background: rgba(255,255,255,.04); margin-bottom: 10px; transition: border-color .2s; }
+.block:hover { border-color: var(--border2); }
+.block .pb-ico { width: 40px; height: 40px; font-size: 19px; flex-shrink: 0; }
+.block-name { font-weight: 600; font-size: 14px; } .block-meta { font-size: 12px; color: var(--text2); }
+.pill { font-size: 10px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.p-active { background: var(--moss-light); color: var(--moss); } .p-done { background: var(--gold-light); color: var(--gold); } .p-ai { background: var(--loch-light); color: var(--loch); }
+.bar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 7px; overflow: hidden; } .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--acc), var(--acc2)); }
+.side-cta { margin-top: auto; width: 100%; }
+/* builder */
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form .full { grid-column: 1 / -1; }
+label { display: block; font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 5px; }
+input, select, textarea { width: 100%; font: inherit; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--border2); border-radius: 12px; padding: 10px 12px; outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--acc); }
+select option { background: #1c1512; color: var(--text); }
+textarea { resize: vertical; min-height: 64px; }
+.btn { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 12px 22px; background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #1a0f08; cursor: pointer; box-shadow: 0 6px 22px rgba(240,138,60,.3); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.ghost { background: transparent; color: var(--text2); border: 1px solid var(--border2); box-shadow: none; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+details { margin-top: 14px; } summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text2); }
+pre.ctx { margin-top: 8px; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; background: rgba(0,0,0,.25); border-radius: 12px; padding: 12px 14px; color: var(--text2); }
+.plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 22px 0 12px; }
+.plan-head h3 { font-size: 18px; font-weight: 600; }
+.week { margin-bottom: 12px; }
+.week-h { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-weight: 600; }
+.week-h span { font-size: 11px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(240,138,60,.18); color: var(--acc); }
+.sess { display: grid; grid-template-columns: 38px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.sess-d { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text3); padding-top: 2px; }
+.sess-l { font-weight: 600; } .sess-t { font-size: 13px; color: var(--text2); }
+.note { margin-top: 8px; font-size: 12px; font-style: italic; color: var(--text2); background: rgba(0,0,0,.2); border-radius: 12px; padding: 9px 12px; }
+.err { background: rgba(255,122,102,.12); color: var(--red); border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
+.warn { background: var(--gold-light); color: var(--gold); border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: 13px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.tl { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.tl:first-of-type { border-top: 0; } .tl-d { color: var(--text3); font-size: 12px; padding-top: 1px; }
+.race { padding: 10px 0; border-top: 1px solid var(--border); } .race:first-of-type { border-top: 0; }
+.race-top { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; } .race-top b { color: var(--acc); }
+.src { font-size: 10px; color: var(--text3); margin-left: 6px; font-weight: 500; }
+@media (max-width: 1000px) {
+  .bento { grid-template-columns: repeat(6, minmax(0,1fr)); }
+  .card.side { grid-column: 1 / -1; grid-row: auto; order: 3; }
+}
+@media (max-width: 720px) {
+  .app { grid-template-columns: 1fr; padding: 20px 14px 96px; }
+  .rail { position: fixed; z-index: 10; left: 14px; right: 14px; bottom: 14px; top: auto; flex-direction: row; justify-content: space-around; padding: 8px; border-radius: 999px; background: rgba(20,14,12,.7); border: 1px solid var(--border2); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+  .rail .sp { display: none; }
+  .rail button, .rail a, .rail button.on { width: 44px; height: 44px; }
+  .bento { grid-template-columns: 1fr; }
+  .card.tall, .card.wide, .card.side, .card.recov { grid-column: 1; }
+  .form { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" id="nav">
+    <button data-tab="overview" class="on" title="Overview" aria-label="Overview">◉</button>
+    <button data-tab="build" title="Build a block" aria-label="Build a block">✦</button>
+    <button data-tab="races" title="Races & PBs" aria-label="Races and PBs">🏁</button>
+    <button data-tab="saved" title="Saved blocks" aria-label="Saved blocks">▤</button>
+    <span class="sp"></span>
+    <a href="start.html" title="Training hub" aria-label="Training hub">⌂</a>
+  </nav>
+  <main>
+  <header>
+    <div class="eyebrow">Fergus · Training Hub</div>
+    <h1>Training Dashboard</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="stxt">Connecting…</span><a href="#" id="refresh">Refresh</a></div>
+  </header>
+
+  <section class="tab on" id="tab-overview">
+    <div class="bento">
+      <div id="strength-grid" style="display:contents"></div>
+      <div id="endurance-grid" style="display:contents"></div>
+      <div class="card side">
+        <h2>Training blocks</h2>
+        <div id="blocks"></div>
+        <button class="btn side-cta" id="new-block">✦ Build a new block with ChatPT</button>
+      </div>
+      <div class="card recov" id="recovery"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-build">
+    <div class="card">
+      <div class="form">
+        <div><label for="f-sport">Sport</label>
+          <select id="f-sport">
+            <option value="strength">Strength</option><option value="running">Running</option>
+            <option value="swim">Swim</option><option value="cycle">Cycling</option>
+            <option value="tri">Triathlon / Aquathon</option><option value="hyrox">Hyrox</option>
+            <option value="custom">Custom</option>
+          </select></div>
+        <div><label for="f-weeks">Block length (weeks)</label><input id="f-weeks" type="number" min="2" max="16" value="8"></div>
+        <div class="full"><label for="f-goal">Goal</label><input id="f-goal" placeholder="e.g. 110kg bench 1RM  /  sub-24 5k  /  half marathon in 1:45"></div>
+        <div><label for="f-days">Days per week</label><input id="f-days" type="number" min="2" max="7" value="5"></div>
+        <div><label for="f-date">Target date (optional)</label><input id="f-date" type="date"></div>
+        <div class="full"><label for="f-notes">Constraints &amp; notes (optional)</label>
+          <textarea id="f-notes" placeholder="Injuries, equipment, days you can't train, what worked or didn't last block…"></textarea></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="gen">Build with ChatPT</button>
+        <span style="font-size:12px;color:var(--text3)">Uses your logged 1RMs, 5k and swim times automatically.</span>
+      </div>
+      <details><summary>Athlete data ChatPT will see</summary><pre class="ctx" id="ctx"></pre></details>
+    </div>
+    <div id="plan"></div>
+  </section>
+
+  <section class="tab" id="tab-races"><div id="races"></div></section>
+
+  <section class="tab" id="tab-saved"><div id="saved"></div></section>
+  </main>
+</div>
+
+<script>
+// ── Config ──────────────────────────────────────────────────────────────────
+const SUPA_URL = "https://kobiepbwuhhglduorxme.supabase.co";
+const SUPA_KEY = "sb_publishable_HKtKQKzm_FD2wqx3wvVUQg_5PErOqPX";
+const db = supabase.createClient(SUPA_URL, SUPA_KEY);
+// Same Claude proxy index.html uses, so no API key lives in the browser
+const AI_URL   = "https://spring-bush-4404.fergusjralexander.workers.dev/";
+const AI_MODEL = "claude-sonnet-4-6";
+
+// Fallback starting numbers hard-coded in the existing trackers (used until you log real ones)
+const BASELINE = { bench: 90, squat: 115, dead: 160, run5k: "33:00", swim750: "17:33" };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+const epley = (kg, reps) => reps <= 1 ? kg : kg * (1 + reps / 30);
+const r1 = n => Math.round(n * 10) / 10;
+
+function mmss(sec) { const m = Math.floor(sec / 60), s = Math.round(sec % 60); return `${m}:${String(s).padStart(2, "0")}`; }
+function toSec(t) {
+  if (!t) return null;
+  const p = String(t).trim().split(":").map(Number);
+  if (p.some(isNaN)) return null;
+  return p.length === 3 ? p[0]*3600 + p[1]*60 + p[2] : p.length === 2 ? p[0]*60 + p[1] : null;
+}
+
+// ── State ───────────────────────────────────────────────────────────────────
+const S = { benchBm: {}, hypLifts: {}, beastBm: {}, setLogs: [], hypData: [], benchDone: 0, hypDone: 0, beastDone: 0, saved: [], athlete: null, gActs: [], gRecs: [], gDaily: [], recovery: null, garmin: null, garminMissing: false };
+
+function setStatus(kind, msg) { $("dot").className = "dot " + kind; $("stxt").textContent = msg; }
+
+// PostgREST returns at most 1000 rows per request, so page through big tables
+async function fetchAll(t) {
+  let data = [];
+  for (let from = 0; ; from += 1000) {
+    const r = await db.from(t).select("*").order("start_time", { ascending: true }).range(from, from + 999);
+    if (r.error) return { t, data: [], error: r.error };
+    data = data.concat(r.data || []);
+    if ((r.data || []).length < 1000) return { t, data, error: null };
+  }
+}
+
+// ── Load everything ─────────────────────────────────────────────────────────
+async function loadAll() {
+  setStatus("", "Loading…");
+  const q = t => db.from(t).select("*").then(r => ({ t, data: r.data || [], error: r.error }));
+  const res = await Promise.all(["bench_benchmarks","bench_set_logs","bench_sessions","hyp_lifts","hyp_session_data","hyp_sessions","benchmarks","sessions","training_blocks","garmin_records","garmin_daily"].map(q).concat(fetchAll("garmin_activities")));
+  const R = Object.fromEntries(res.map(r => [r.t, r]));
+  const OPTIONAL = ["training_blocks", "garmin_activities", "garmin_records", "garmin_daily"];
+  const hard = res.filter(r => r.error && !OPTIONAL.includes(r.t));
+  S.benchBm = Object.fromEntries(R.bench_benchmarks.data.map(r => [r.name, r.value]));
+  S.hypLifts = Object.fromEntries(R.hyp_lifts.data.map(r => [r.name, r.value]));
+  S.beastBm = Object.fromEntries(R.benchmarks.data.map(r => [r.name, r.value]));
+  S.setLogs = R.bench_set_logs.data.map(r => {
+    let sets = r.sets; if (typeof sets === "string") { try { sets = JSON.parse(sets); } catch { sets = []; } }
+    return { key: r.key || r.session_key, sets: Array.isArray(sets) ? sets : [] };
+  });
+  S.hypData = R.hyp_session_data.data;
+  S.benchDone = R.bench_sessions.data.filter(r => r.status === "done").length;
+  S.hypDone = R.hyp_sessions.data.filter(r => r.status === "done").length;
+  S.beastDone = R.sessions.data.filter(r => r.status === "done").length;
+
+  // Saved blocks: Supabase table if it exists, plus anything held locally
+  let local = []; try { local = JSON.parse(localStorage.getItem("training_blocks") || "[]"); } catch {}
+  S.tableMissing = !!R.training_blocks.error;
+  S.saved = [...R.training_blocks.data, ...local.filter(l => !R.training_blocks.data.some(d => d.id === l.id))]
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+  if (hard.length === res.length - OPTIONAL.length) setStatus("err", "Couldn't reach Supabase — " + (hard[0].error?.message || "offline"));
+  else setStatus("ok", `Connected · Supabase · ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` + (hard.length ? ` · ${hard.length} table(s) unavailable` : ""));
+  S.gActs = R.garmin_activities.data; S.gRecs = R.garmin_records.data;
+  S.garminMissing = !!(R.garmin_activities.error || R.garmin_records.error);
+  S.gDaily = R.garmin_daily.data; S.recovery = computeRecovery();
+  S.garmin = computeGarmin();
+  S.athlete = computeAthlete();
+  renderAll();
+}
+
+// ── Derive PBs ──────────────────────────────────────────────────────────────
+function computeAthlete() {
+  // Bench: manual 1RM entries + best estimated from logged sets
+  const benchEntries = [];
+  const add = (label, v, est) => { const n = num(v); if (n) benchEntries.push({ label, kg: n, est: !!est }); };
+  add("Baseline", S.benchBm.orm_baseline || BASELINE.bench);
+  add("Week 4", S.benchBm.orm_w4); add("Week 6", S.benchBm.orm_w6); add("Attempt", S.benchBm.orm_attempt);
+  add("End of hypertrophy block", S.hypLifts.bench_end);
+  let bestSet = null;
+  S.setLogs.forEach(l => l.sets.forEach(s => {
+    const w = num(s.weight), r = num(s.reps);
+    if (w && r && r <= 10) { const e = epley(w, r); if (!bestSet || e > bestSet.e) bestSet = { e, w, r, key: l.key }; }
+  }));
+  if (bestSet) benchEntries.push({ label: `Best set ${bestSet.w}kg × ${bestSet.r}`, kg: r1(bestSet.e), est: true });
+  const best = a => a.reduce((m, x) => (!m || x.kg > m.kg ? x : m), null);
+
+  const lift = (key, base, names) => {
+    const e = []; const b = num(base); if (b) e.push({ label: "Previous 1RM / estimate", kg: b, est: false });
+    const end = num(S.hypLifts[key]); if (end) e.push({ label: "End of block", kg: end, est: false });
+    // heaviest logged working weight is context, not a 1RM
+    const wk = S.hypData.filter(r => names.includes(r.lift_name)).map(r => num(r.actual_kg)).filter(Boolean);
+    return { entries: e, top: best(e), heaviestLogged: wk.length ? Math.max(...wk) : null };
+  };
+
+  const timesFor = (pairs) => pairs.map(([label, v]) => ({ label, sec: toSec(v), raw: v })).filter(x => x.sec);
+  const run = timesFor([["Baseline", S.beastBm.run_baseline || BASELINE.run5k], ["Week 3", S.beastBm.run_w3], ["Race", S.beastBm.run_race]]);
+  const swim = timesFor([["Baseline", S.beastBm.swim_baseline || BASELINE.swim750], ["Week 3", S.beastBm.swim_w3], ["Race", S.beastBm.swim_race]]);
+  const fast = a => a.reduce((m, x) => (!m || x.sec < m.sec ? x : m), null);
+  const g5 = S.garmin?.pbs.find(x => x.label === "5 km"), gs = S.garmin?.swimPbs.find(x => x.label === "750 m");
+  if (g5) run.push({ label: "Garmin" + (g5.est ? " (est.)" : ""), sec: g5.sec, raw: fmtTime(g5.sec) });
+  if (gs) swim.push({ label: "Garmin (est.)", sec: gs.sec, raw: fmtTime(gs.sec) });
+
+  return {
+    bench: { entries: benchEntries, top: best(benchEntries), heaviestLogged: null },
+    squat: lift("squat_end", BASELINE.squat, ["Back squat"]),
+    dead: lift("dead_end", BASELINE.dead, ["Deadlift", "Romanian DL"]),
+    run5k: { entries: run, top: fast(run) }, swim750: { entries: swim, top: fast(swim) },
+  };
+}
+
+// ── Render: overview ────────────────────────────────────────────────────────
+function liftCard(name, icon, bg, d) {
+  const t = d.top;
+  const rows = d.entries.map(e => `<div class="pb-row"><span>${esc(e.label)}</span><b>${r1(e.kg)}kg${e.est ? " est." : ""}</b></div>`).join("");
+  return `<div class="card tall"><div class="pb-top"><div class="pb-ico" style="background:${bg}">${icon}</div>${name}</div>
+    ${t ? `<div class="pb-val">${r1(t.kg)}<small>kg</small></div><div class="pb-sub">${t.est ? "Estimated 1RM · " : "Best 1RM · "}${esc(t.label)}</div>` : `<div class="empty">No data yet</div>`}
+    ${d.heaviestLogged ? `<div class="pb-sub">Heaviest logged working weight: ${d.heaviestLogged}kg</div>` : ""}
+    ${rows ? `<div class="pb-rows">${rows}</div>` : ""}</div>`;
+}
+function timeCard(name, icon, bg, d, distKm, perLabel, perM) {
+  const t = d.top;
+  const rows = d.entries.map(e => `<div class="pb-row"><span>${esc(e.label)}</span><b>${esc(e.raw)}</b></div>`).join("");
+  const pace = t ? (perM ? mmss(t.sec / (perM / 100)) + " /100m" : mmss(t.sec / distKm) + " /km") : "";
+  return `<div class="card wide"><div class="pb-top"><div class="pb-ico" style="background:${bg}">${icon}</div>${name}</div>
+    ${t ? `<div class="pb-val">${esc(t.raw)}</div><div class="pb-sub">${pace} · ${esc(t.label)}</div>` : `<div class="empty">No data yet</div>`}
+    ${rows ? `<div class="pb-rows">${rows}</div>` : ""}</div>`;
+}
+function renderOverview() {
+  const a = S.athlete;
+  $("strength-grid").innerHTML =
+    liftCard("Bench press", "🏋️", "var(--iron-light)", a.bench) +
+    liftCard("Back squat", "🦵", "var(--moss-light)", a.squat) +
+    liftCard("Deadlift", "⬆️", "var(--gold-light)", a.dead);
+  $("endurance-grid").innerHTML =
+    timeCard("5k run", "🏃", "var(--moss-light)", a.run5k, 5) +
+    timeCard("750m swim", "🏊", "var(--loch-light)", a.swim750, 0.75, "", 750);
+
+  const benchPct = Math.min(100, Math.max(0, ((a.bench.top?.kg || 90) - 90) / 10 * 100));
+  const rows = [
+    { href: "bench-tracker.html", ico: "🏋️", bg: "var(--iron-light)", name: "100kg Bench Press", meta: `8 week strength block · ${S.benchDone} sessions done`, pill: ["Active", "p-active"], bar: benchPct },
+    { href: "hyp-tracker.html", ico: "💪", bg: "var(--moss-light)", name: "Hypertrophy Block", meta: `6 week block · ${S.hypDone} sessions done`, pill: ["Active", "p-active"] },
+    { href: "beastie-tracker.html", ico: "🏊", bg: "var(--loch-light)", name: "Bikeless Beastie", meta: `Loch Lomond aquathon · ${S.beastDone} sessions done`, pill: ["Complete 🏆", "p-done"], bar: 100 },
+  ];
+  const ai = S.saved.slice(0, 3).map(b => ({ href: "#", id: b.id, ico: "🤖", bg: "var(--loch-light)", name: b.name, meta: `${b.weeks}-week ${esc(b.sport)} block · built with ChatPT`, pill: ["ChatPT", "p-ai"] }));
+  $("blocks").innerHTML = [...ai, ...rows].map(r => `<a class="block" href="${r.href}" ${r.id ? `data-open="${esc(r.id)}"` : ""}>
+    <div class="pb-ico" style="background:${r.bg}">${r.ico}</div>
+    <div style="flex:1;min-width:0"><div class="block-name">${esc(r.name)}</div><div class="block-meta">${r.meta}</div>${r.bar != null ? `<div class="bar"><i style="width:${r.bar}%"></i></div>` : ""}</div>
+    <span class="pill ${r.pill[1]}">${r.pill[0]}</span></a>`).join("");
+}
+
+// ── Athlete context for ChatPT ──────────────────────────────────────────────
+function athleteContext() {
+  const a = S.athlete, L = [];
+  const lift = (n, d) => d.top && L.push(`${n}: 1RM ${r1(d.top.kg)}kg${d.top.est ? " (estimated)" : ""}${d.heaviestLogged ? `; heaviest recent working weight ${d.heaviestLogged}kg` : ""}`);
+  lift("Bench press", a.bench); lift("Back squat", a.squat); lift("Deadlift", a.dead);
+  if (a.run5k.top) L.push(`5k PB: ${a.run5k.top.raw} (${mmss(a.run5k.top.sec / 5)}/km)`);
+  if (a.swim750.top) L.push(`750m swim PB: ${a.swim750.top.raw} (${mmss(a.swim750.top.sec / 7.5)}/100m)`);
+  const recent = S.setLogs.slice(-6).map(l => `${l.key}: ` + l.sets.map(s => `${s.weight}kg×${s.reps}`).join(", ")).filter(x => !x.endsWith(": "));
+  if (recent.length) L.push("Recent bench sets — " + recent.join(" | "));
+  const G = S.garmin;
+  if (G?.has) {
+    const pbs = G.pbs.map(x => `${x.label} ${fmtTime(x.sec)}${x.est ? " (est.)" : ""}`).join(", ");
+    if (pbs) L.push("Garmin running PBs: " + pbs);
+    if (G.longestKm) L.push(`Longest run: ${G.longestKm.toFixed(1)}km`);
+    if (G.races.length) L.push("Races: " + G.races.slice(0, 6).map(r => `${r.name} (${fmtDate(r.start_time)}, ${(r.distance_m / 1000).toFixed(1)}km in ${fmtTime(r.duration_s)})`).join("; "));
+    L.push(`Last 28 days running: ${G.last28.km.toFixed(0)}km over ${G.last28.n} runs`);
+  }
+  const Rc = S.recovery;
+  if (Rc) {
+    const f = (o, u, d = 0) => o.now != null ? `${o.now.toFixed(d)}${u}${o.base != null ? ` (3-week baseline ${o.base.toFixed(d)}${u})` : ""}` : "n/a";
+    L.push(`Recovery, last 7 days: resting HR ${f(Rc.rhr, "bpm")}; HRV ${f(Rc.hrv, "ms")}; sleep ${Rc.sleep.now != null ? f({ now: Rc.sleep.now / 3600, base: Rc.sleep.base != null ? Rc.sleep.base / 3600 : null }, "h", 1) : "n/a"}; status: ${Rc.state}. Start the block conservatively if under-recovered.`);
+  }
+  L.push(`Sessions completed across previous blocks: ${S.benchDone + S.hypDone + S.beastDone}`);
+  if (S.beastBm.run_baseline) L.push("Previous block: Bikeless Beastie aquathon (750m swim + 5k run), completed. Knee was monitored during that block.");
+  return L.join("\n");
+}
+
+// ── ChatPT builder ──────────────────────────────────────────────────────────
+const SPORT_RULES = {
+  strength: "You are an elite strength coach. Phase structure: Accumulation → Intensification → Peaking, deload every 4th week. Prescribe loads as % of the athlete's actual 1RM AND the resulting kg (rounded to 2.5kg), sets×reps, rest, one coaching cue.",
+  running: "You are an elite distance running coach. Phases: Aerobic Base → Threshold → Race-Specific → Taper. Give distance/time, pace zones calculated from the athlete's actual 5k PB, and interval structure. Exactly one rest/recovery day per week. Long run grows ≤10%/week; back off on deload weeks.",
+  swim: "You are an elite swim coach. Phases: Stroke Efficiency → Aerobic Volume → Race-Pace → Taper. Give total distance, main set structure, target pace per 100m from the athlete's PB, and rest intervals.",
+  cycle: "You are an elite cycling coach. Phases: Base → Sweet-Spot → VO2max → Sharpening. Give duration, power zone as % FTP, intervals; one long ride and one rest day per week.",
+  tri: "You are an elite triathlon coach. Begin each description with 'Swim:', 'Run:', 'Bike:' or 'Brick:'. Balance disciplines using the athlete's actual swim and run PBs for pacing; never schedule two hard days back to back; add strength work to support running.",
+  hyrox: "You are an elite Hyrox coach. Reference stations by name (SkiErg, Sled Push, Sled Pull, Burpee Broad Jumps, Rowing, Farmers Carry, Sandbag Lunges, Wall Balls). Include 1km run intervals paced from the athlete's 5k, strength accessories, and mock-race simulations later in the block.",
+  custom: "You are an elite performance coach. Build a periodised plan tailored to the goal with specific exercises, loads, durations and distances; deload every 4th week.",
+};
+const FORMAT = `Output ONLY a raw JSON array, no markdown fences, no preamble. One element per week:
+{"week":<n>,"phase":"<name>","sessions":[{"day":"Mon|Tue|Wed|Thu|Fri|Sat|Sun","label":"<name>","description":"<specific details>"}],"coaching_note":"<specific insight for this week>"}
+Use the athlete's real numbers below to set every load and pace — never generic placeholders. coaching_note must be specific to that week, not generic.`;
+
+function buildPrompt(f) {
+  return `${SPORT_RULES[f.sport]}\n\n${FORMAT}\n\nATHLETE DATA (from their training log):\n${athleteContext()}\n\nREQUEST:\nBuild a ${f.weeks}-week ${f.sport} training block.\nGoal: ${f.goal}${f.date ? `\nTarget date: ${f.date}` : ""}\nTraining days per week: ${f.days}${f.notes ? `\nConstraints / notes: ${f.notes}` : ""}\n\nReturn exactly ${f.weeks} week objects. Start with [ and end with ].`;
+}
+
+function extractWeeks(text) {
+  const weeks = []; let i = 0;
+  while (i < text.length) {
+    while (i < text.length && text[i] !== "{") i++;
+    const start = i; let depth = 0, inStr = false, esc_ = false, closed = false;
+    for (; i < text.length; i++) {
+      const ch = text[i];
+      if (esc_) { esc_ = false; continue; }
+      if (ch === "\\" && inStr) { esc_ = true; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) { closed = true; i++; break; }
+    }
+    if (!closed) break;
+    try { const o = JSON.parse(text.slice(start, i)); if (typeof o.week === "number") weeks.push(o); } catch {}
+  }
+  return weeks;
+}
+
+let current = null; // { meta, plan }
+function formVals() {
+  return { sport: $("f-sport").value, weeks: Math.min(16, Math.max(2, parseInt($("f-weeks").value) || 8)),
+    goal: $("f-goal").value.trim(), days: $("f-days").value, date: $("f-date").value, notes: $("f-notes").value.trim() };
+}
+
+async function generate() {
+  const f = formVals();
+  if (!f.goal) { $("plan").innerHTML = `<div class="err">Add a goal first, e.g. “110kg bench 1RM”.</div>`; return; }
+  $("gen").disabled = true; $("gen").textContent = "Building your block…";
+  $("plan").innerHTML = `<div class="card" style="margin-top:16px"><div class="empty">ChatPT is reading your training history and writing ${f.weeks} weeks. This can take a minute.</div></div>`;
+  try {
+    const res = await fetch(AI_URL, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: buildPrompt(f) }] }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || `API error ${res.status}`);
+    const text = data.content?.filter(b => b.type === "text").map(b => b.text).join("") || "";
+    const plan = extractWeeks(text);
+    if (!plan.length) throw new Error("ChatPT returned no readable weeks. Try again.");
+    current = { meta: f, plan, truncated: plan.length < f.weeks };
+    renderPlan();
+  } catch (e) {
+    $("plan").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  } finally { $("gen").disabled = false; $("gen").textContent = "Build with ChatPT"; }
+}
+
+function planHtml(plan) {
+  return plan.map(w => `<div class="card week"><div class="week-h"><span>Week ${esc(w.week)}</span>${esc(w.phase)}</div>
+    ${(w.sessions || []).map(s => `<div class="sess"><div class="sess-d">${esc(s.day)}</div><div><div class="sess-l">${esc(s.label)}</div><div class="sess-t">${esc(s.description)}</div></div></div>`).join("")}
+    ${w.coaching_note ? `<div class="note">${esc(w.coaching_note)}</div>` : ""}</div>`).join("");
+}
+function renderPlan() {
+  const { meta, plan, truncated } = current;
+  $("plan").innerHTML = `<div class="plan-head"><h3>${esc(blockName(meta))}</h3>
+    <div class="row"><button class="btn ghost" id="regen">Regenerate</button><button class="btn" id="save">Save block</button></div></div>
+    ${truncated ? `<div class="warn">Only ${plan.length} of ${meta.weeks} weeks came back (response was cut off). Regenerate, or use a shorter block.</div>` : ""}
+    <div id="save-msg"></div>${planHtml(plan)}`;
+  $("regen").onclick = generate; $("save").onclick = saveBlock;
+}
+const blockName = m => `${m.weeks}-week ${m.sport} — ${m.goal}`.slice(0, 90);
+
+async function saveBlock() {
+  const { meta, plan } = current;
+  const row = { id: crypto.randomUUID(), name: blockName(meta), sport: meta.sport, goal: meta.goal, weeks: plan.length,
+    target_date: meta.date || null, plan, context: { athlete: athleteContext(), form: meta }, created_at: new Date().toISOString() };
+  $("save").disabled = true;
+  const { error } = await db.from("training_blocks").insert(row);
+  if (error) {
+    const local = JSON.parse(localStorage.getItem("training_blocks") || "[]"); local.push(row);
+    localStorage.setItem("training_blocks", JSON.stringify(local));
+    $("save-msg").innerHTML = `<div class="warn">Saved on this device only — Supabase table <code>training_blocks</code> isn't set up yet (${esc(error.message)}). Run <code>supabase_training_blocks.sql</code> to sync it everywhere.</div>`;
+  } else {
+    $("save-msg").innerHTML = `<div class="warn" style="background:var(--moss-light);color:var(--moss)">Saved to Supabase ✓</div>`;
+  }
+  S.saved.unshift(row); renderOverview(); renderSaved();
+}
+
+// ── Saved blocks ────────────────────────────────────────────────────────────
+function renderSaved(openId) {
+  if (!S.saved.length) { $("saved").innerHTML = `<div class="card"><div class="empty">No blocks yet — build one in the “Build a block” tab.</div></div>`; return; }
+  $("saved").innerHTML = S.saved.map(b => `<details class="card" style="margin-bottom:10px" ${b.id === openId ? "open" : ""}>
+    <summary style="font-size:14px;color:var(--text)">${esc(b.name)} <span class="badge" style="background:var(--loch-light);color:var(--loch)">${esc(b.sport)}</span>
+      <div class="block-meta" style="font-weight:400">${new Date(b.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}${b.target_date ? " · target " + esc(b.target_date) : ""}</div></summary>
+    <div style="margin-top:12px">${planHtml(Array.isArray(b.plan) ? b.plan : [])}</div></details>`).join("");
+}
+
+// ── Garmin: PBs, races, milestones ──────────────────────────────────────────
+const isRun  = a => /running/.test(a.sport || "");
+const isSwim = a => /swim/.test(a.sport || "");
+const fmtTime = sec => { sec = Math.round(sec); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`; };
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+const RUN_PBS = [[1, "1 km", 1000], [2, "1 mile", 1609.34], [3, "5 km", 5000], [4, "10 km", 10000], [5, "Half marathon", 21097.5], [6, "Marathon", 42195]];
+
+function computeGarmin() {
+  const acts = S.gActs.filter(a => a.start_time).sort((a, b) => a.start_time.localeCompare(b.start_time));
+  const runs = acts.filter(a => isRun(a) && a.distance_m > 0 && a.duration_s > 0);
+  const swims = acts.filter(a => isSwim(a) && a.distance_m > 0 && a.duration_s > 0);
+  const actById = Object.fromEntries(acts.map(a => [a.activity_id, a]));
+  // Best time over a target distance using whole activities that are 0–5% longer (time scaled down to exact distance)
+  const bestOver = (list, m, lo = 1) => list.filter(a => a.distance_m >= m * lo && a.distance_m <= m * 1.05)
+    .map(a => ({ a, sec: a.duration_s * m / a.distance_m })).sort((x, y) => x.sec - y.sec)[0];
+
+  const pbs = [];
+  RUN_PBS.forEach(([id, label, m]) => {
+    const rec = S.gRecs.find(r => r.type_id === id && r.value > 0);
+    if (rec) { const a = actById[rec.activity_id]; pbs.push({ label, sec: rec.value, date: rec.achieved_at || a?.start_time, name: a?.name, est: false }); return; }
+    const b = bestOver(runs, m); if (b) pbs.push({ label, sec: b.sec, date: b.a.start_time, name: b.a.name, est: true });
+  });
+  const swimPbs = [["400 m", 400], ["750 m", 750], ["1500 m", 1500], ["3800 m", 3800]].map(([label, m]) => {
+    const b = bestOver(swims, m, .98); return b && { label, sec: b.sec, date: b.a.start_time, name: b.a.name, est: true };
+  }).filter(Boolean);
+
+  const longRec = S.gRecs.find(r => r.type_id === 7 && r.value > 0);
+  const longestKm = longRec ? longRec.value / 1000 : runs.length ? Math.max(...runs.map(a => a.distance_m)) / 1000 : 0;
+  const races = acts.filter(a => a.is_race).sort((a, b) => b.start_time.localeCompare(a.start_time));
+
+  // Milestones
+  const ms = [];
+  const crossings = (list, steps, unit, icon, noun) => { let cum = 0, i = 0; list.forEach(a => { cum += a.distance_m / 1000;
+    while (i < steps.length && cum >= steps[i]) ms.push({ date: a.start_time, icon, text: `${steps[i++]} ${unit} ${noun} in total` }); }); };
+  crossings(runs, [100, 250, 500, 1000, 2000, 3000], "km", "🏃", "run");
+  crossings(swims, [10, 25, 50, 100], "km", "🏊", "swum");
+  [[10000, "First 10 km run"], [21097.5, "First half-marathon distance run"], [42195, "First marathon distance run"]].forEach(([m, text]) => {
+    const a = runs.find(x => x.distance_m >= m); if (a) ms.push({ date: a.start_time, icon: "📏", text: `${text}${a.name ? " · " + a.name : ""}` }); });
+  [[5000, [1800, 1500, 1320, 1200]], [10000, [3600, 3000, 2700, 2400]]].forEach(([m, targets]) => targets.forEach(t => {
+    const a = runs.find(x => x.distance_m >= m && x.distance_m <= m * 1.05 && x.duration_s * m / x.distance_m < t);
+    if (a) ms.push({ date: a.start_time, icon: "⚡", text: `First sub-${fmtTime(t)} ${m / 1000}k${a.is_race ? " (race)" : ""}` }); }));
+  if (races[races.length - 1]) ms.push({ date: races[races.length - 1].start_time, icon: "🏁", text: `First recorded race · ${races[races.length - 1].name || ""}` });
+
+  const since = Date.now() - 28 * 86400000, l28 = runs.filter(a => new Date(a.start_time) >= since);
+  return { has: acts.length > 0, acts, pbs, swimPbs, longestKm, races, ms, last28: { n: l28.length, km: l28.reduce((t, a) => t + a.distance_m / 1000, 0) } };
+}
+
+function renderRaces() {
+  const G = S.garmin;
+  const bench = S.athlete?.bench.top;
+  const ms = [...(G?.ms || [])].sort((a, b) => b.date.localeCompare(a.date));
+  const undated = bench && bench.kg >= 100 ? [{ icon: "🏋️", text: "100 kg bench press" }] : [];
+  if (!G?.has) {
+    $("races").innerHTML = `<div class="card"><h2>Garmin not connected yet</h2><div class="empty" style="line-height:1.7">
+      ${S.garminMissing ? "1. Run <code>supabase_garmin.sql</code> in the Supabase SQL editor.<br>" : ""}
+      ${S.garminMissing ? "2" : "1"}. In a terminal: <code>pip install garminconnect requests</code>, set <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_KEY</code>, then <code>python3 garmin_sync.py --full</code>.<br>
+      ${S.garminMissing ? "3" : "2"}. Hit Refresh here. PBs, races and milestones fill in automatically.</div></div>`;
+    return;
+  }
+  const row = (l, v, sub) => `<div class="pb-row"><span>${esc(l)}${sub ? `<span class="src">${esc(sub)}</span>` : ""}</span><b>${v}</b></div>`;
+  const pbRows = [...G.pbs.map(x => row(x.label, fmtTime(x.sec), (x.est ? "est. · " : "Garmin · ") + fmtDate(x.date))),
+    G.longestKm ? row("Longest run", G.longestKm.toFixed(1) + " km") : ""].join("");
+  const swimRows = G.swimPbs.map(x => row(x.label, fmtTime(x.sec), "est. · " + fmtDate(x.date))).join("");
+  const raceHtml = G.races.length ? G.races.map(r => {
+    const km = r.distance_m / 1000, pace = isSwim(r) ? fmtTime(r.duration_s / (r.distance_m / 100)) + " /100m" : fmtTime(r.duration_s / km) + " /km";
+    return `<div class="race"><div class="race-top"><span>${esc(r.name || "Race")}</span><b>${fmtTime(r.duration_s)}</b></div>
+      <div class="block-meta">${fmtDate(r.start_time)} · ${km.toFixed(2)} km · ${pace}${r.location ? " · " + esc(r.location) : ""}</div></div>`; }).join("")
+    : `<div class="empty">No races flagged yet. Tag an activity as “Race” in Garmin Connect (Edit → Event type) and re-sync, or set <code>is_race</code> in the Supabase table.</div>`;
+  const msHtml = [...ms.map(m => `<div class="tl"><div class="tl-d">${fmtDate(m.date)}</div><div>${m.icon} ${esc(m.text)}</div></div>`),
+    ...undated.map(m => `<div class="tl"><div class="tl-d">—</div><div>${m.icon} ${esc(m.text)}</div></div>`)].join("") || `<div class="empty">Milestones appear as you hit them.</div>`;
+  $("races").innerHTML = `<div class="cols">
+    <div class="card"><h2>Personal bests</h2><div class="pb-rows" style="border:0;padding:0;margin:0">${pbRows || '<div class="empty">No run data yet</div>'}</div>
+      ${swimRows ? `<h2 style="margin-top:18px">Swim</h2><div class="pb-rows" style="border:0;padding:0;margin:0">${swimRows}</div>` : ""}</div>
+    <div class="card"><h2>Races · ${G.races.length}</h2>${raceHtml}</div>
+    <div class="card"><h2>Milestones</h2>${msHtml}</div></div>`;
+}
+
+// ── Recovery (Garmin daily stats) ───────────────────────────────────────────
+function computeRecovery() {
+  const days = S.gDaily.slice().sort((a, b) => a.day.localeCompare(b.day));
+  if (!days.length) return null;
+  const latest = days[days.length - 1].day, t = d => new Date(d.day + "T12:00:00").getTime(), end = t(days[days.length - 1]);
+  const win = (n, from = 0) => days.filter(d => { const ago = (end - t(d)) / 86400000; return ago >= from && ago < from + n; });
+  const avg = (arr, k) => { const v = arr.map(d => d[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const w7 = win(7), base = win(21, 7);
+  const m = k => ({ now: avg(w7, k), base: avg(base, k) });
+  const R = { latest, rhr: m("resting_hr"), hrv: m("hrv_avg"), sleep: m("sleep_s"), score: m("sleep_score"),
+    readiness: [...days].reverse().find(d => d.training_readiness != null)?.training_readiness ?? null,
+    battery: [...days].reverse().find(d => d.body_battery_high != null)?.body_battery_high ?? null };
+  // Simple heuristic, not medical advice: HRV >10% under baseline or resting HR 5+ bpm over baseline
+  const flags = [];
+  if (R.hrv.now && R.hrv.base && R.hrv.now < R.hrv.base * 0.9) flags.push("HRV is down");
+  if (R.rhr.now && R.rhr.base && R.rhr.now >= R.rhr.base + 5) flags.push("resting HR is up");
+  if (R.sleep.now && R.sleep.now < 6.5 * 3600) flags.push("sleep is short");
+  R.state = flags.length >= 2 ? "Under-recovered" : flags.length === 1 ? "Watch: " + flags[0] : "Recovered";
+  R.tone = flags.length >= 2 ? "down" : flags.length === 1 ? "flat" : "up";
+  return R;
+}
+function renderRecovery() {
+  const R = S.recovery, el = $("recovery");
+  if (!R) { el.innerHTML = `<h2>Recovery</h2><div class="empty">No recovery data yet. ${S.garminMissing ? "Run the new part of <code>supabase_garmin.sql</code>, then " : ""}run <code>python3 garmin_sync.py</code> to pull resting HR, HRV and sleep.</div>`; return; }
+  const delta = (o, unit, goodUp, dp = 0) => { if (o.now == null || o.base == null) return ""; const d = o.now - o.base;
+    if (Math.abs(d) < (dp ? 0.05 : 0.5)) return `<div class="rec-d flat">in line with baseline</div>`;
+    const good = (d > 0) === goodUp; return `<div class="rec-d ${good ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(dp)}${unit} vs 3-wk baseline</div>`; };
+  const stat = (v, l, extra = "") => `<div><div class="rec-v">${v}</div><div class="rec-l">${l}</div>${extra}</div>`;
+  el.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Recovery · 7-day</h2><span class="pill ${R.tone === "up" ? "p-active" : R.tone === "down" ? "p-done" : "p-ai"}" style="${R.tone === "down" ? "background:rgba(255,122,102,.16);color:var(--red)" : ""}">${esc(R.state)}</span></div>
+    <div class="rec-grid">
+      ${stat(R.rhr.now != null ? Math.round(R.rhr.now) + "<small> bpm</small>" : "—", "Resting HR", delta(R.rhr, " bpm", false))}
+      ${stat(R.hrv.now != null ? Math.round(R.hrv.now) + "<small> ms</small>" : "—", "HRV", delta(R.hrv, " ms", true))}
+      ${stat(R.sleep.now != null ? (R.sleep.now / 3600).toFixed(1) + "<small> h</small>" : "—", "Sleep / night", delta({ now: R.sleep.now / 3600, base: R.sleep.base / 3600 }, " h", true, 1))}
+      ${stat(R.readiness ?? "—", "Training readiness")}
+      ${stat(R.battery ?? "—", "Body battery (peak)")}
+    </div>`;
+}
+
+// ── Wiring ──────────────────────────────────────────────────────────────────
+function renderAll() { renderOverview(); renderRecovery(); renderRaces(); renderSaved(); $("ctx").textContent = athleteContext(); }
+function showTab(t, openId) {
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll("section.tab").forEach(s => s.classList.toggle("on", s.id === "tab-" + t));
+  if (t === "saved") renderSaved(openId);
+}
+$("nav").onclick = e => { const t = e.target.dataset?.tab; if (t) showTab(t); };
+$("blocks").onclick = e => { const a = e.target.closest("[data-open]"); if (a) { e.preventDefault(); showTab("saved", a.dataset.open); } };
+$("refresh").onclick = e => { e.preventDefault(); loadAll(); };
+$("gen").onclick = generate;
+$("new-block").onclick = () => showTab("build");
+loadAll().catch(e => setStatus("err", "Load failed — " + e.message));
+</script>
+</body>
+</html>
